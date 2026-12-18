@@ -1,0 +1,53 @@
+[project]
+name = "transitrails"
+description = "Observing and modelling transient contrails: ground-camera detections and a plume mixing model"
+version = "1.0.0"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [
+    { name = "Oliver G. A. Driver" },
+    { name = "Joel Ponsonby" },
+    { name = "Edward Gryspeerdt" },
+]
+dependencies = [
+    "numpy",
+    "scipy",
+    "pandas",
+    "pyarrow",
+    "xarray",
+    "netCDF4",
+    "h5py",
+    "dask",
+    "matplotlib",
+    "miepython",
+    "pycontrails",
+    "tqdm",
+]
+
+[project.optional-dependencies]
+# Extra packages used only by the scripts in paper/ and jobs/
+paper = [
+    "shapely",
+    "pyproj",
+    "imagecodecs",
+    "seaborn",
+]
+# Working with the flight data and camera geometry: the detection pipeline in
+# jobs/ and the scripts that need the camera archives or flight data
+# (cam_examples, detection_workflow, example_images, winds).
+flights = [
+    # The arguslib commit the figure scripts were developed against. To be
+    # updated once the arguslib and trackerlib changes they need are merged
+    # upstream; trackerlib is currently private.
+    "arguslib @ git+https://github.com/EdGrrr/arguslib.git@993143d",
+    "csat2 @ git+https://github.com/EdGrrr/csat2.git",
+    "trackerlib @ git+https://github.com/EdGrrr/trackerlib.git",
+]
+# The labelling tool in labeller/
+labeller = ["Pillow"]
+
+[build-system]
+requires = ["pdm-backend >= 2.4.0"]
+build-backend = "pdm.backend"

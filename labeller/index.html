@@ -1,0 +1,319 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>contrail labeller</title>
+<style>
+  :root { color-scheme: dark }
+  html,body { margin:0; height:100%; background:#000; color:#ccc;
+    font:13px system-ui; user-select:none; overscroll-behavior:none }
+  #wrap { display:flex; flex-direction:column; height:100% }
+  #top { display:flex; gap:12px; padding:5px 10px;
+    font-variant-numeric:tabular-nums }
+  #prev { color:#7fb3ff }
+  #warn { color:#ff5252; font-weight:600; margin-left:auto }
+  #stage { flex:1; display:grid; place-items:center; min-height:0;
+    overflow:hidden }
+  #cv { display:block }
+  #tags { display:flex; gap:6px; padding:0 10px 6px }
+  #tags button { flex:1 1 auto; padding:10px 4px; font-size:12px;
+    background:#1b1b1b; color:#888; border:1px solid #333; border-radius:20px }
+  #tags button.on { background:#b26a00; color:#fff; border-color:#b26a00 }
+  #bar { display:flex; gap:8px; padding:0 10px 10px }
+  #bar button { flex:1; padding:20px 0; font-size:15px; border:0;
+    border-radius:10px; color:#fff; background:#222 }
+  #bar #c { background:#2e7d32 }
+  #bar #n { background:#37474f }
+  #bar #u { background:#7a5200 }
+  #bar #z { flex:0 0 90px; background:#333 }
+  @media (pointer: fine) {   /* laptop: smaller controls, more image */
+    #tags button { padding:6px 4px }
+    #bar button { padding:10px 0 }
+  }
+  small { opacity:.55 }
+  #last { color:#aaa }
+  /* keypress feedback: shown instantly, then fades */
+  #flash { position:fixed; left:50%; top:42%; transform:translate(-50%,-50%);
+    padding:14px 28px; border-radius:12px; font-size:30px; font-weight:600;
+    color:#fff; pointer-events:none; opacity:0; transition:opacity .45s }
+  #flash.on { opacity:.93; transition:none }
+  button.hit { outline:3px solid #fff; outline-offset:-3px }
+  #help { position:fixed; inset:0; display:none; place-items:center;
+    background:rgba(0,0,0,.85) }
+  #help.on { display:grid }
+  #help table { border-collapse:collapse; font-size:14px }
+  #help td { padding:3px 14px }
+  #help td:first-child { text-align:right; color:#fff; font-family:ui-monospace,monospace }
+</style>
+<div id="wrap">
+  <div id="top">
+    <span id="count"></span><span id="last"></span><span id="prev"></span><span id="meta"></span>
+    <span id="boost">1x</span><span id="rot"></span><span id="dbg"></span>
+    <span><small>? for keys</small></span><span id="warn"></span>
+  </div>
+  <div id="stage"><canvas id="cv"></canvas></div>
+  <div id="tags"></div>
+  <div id="bar">
+    <button id="c">contrail<br><small>1</small></button>
+    <button id="n">none<br><small>2</small></button>
+    <button id="u">unsure<br><small>3</small></button>
+    <button id="z">back<br><small>&larr; / &#9003;</small></button>
+  </div>
+</div>
+<div id="flash"></div>
+<div id="help"><table>
+  <tr><td>1</td><td>contrail</td></tr>
+  <tr><td>2</td><td>no contrail</td></tr>
+  <tr><td>3</td><td>unsure</td></tr>
+  <tr><td>d g o c s</td><td>toggle tag: dark, bad geoloc, bad orient, cloudy, sun glint</td></tr>
+  <tr><td>&larr; / &#9003; / z</td><td>back one frame (relabelling overwrites)</td></tr>
+  <tr><td>&rarr;</td><td>forward over an already-labelled frame</td></tr>
+  <tr><td>x</td><td>cycle contrast boost</td></tr>
+  <tr><td>r</td><td>rotate image 90&deg; (remembered)</td></tr>
+  <tr><td>? / h / Esc</td><td>show / hide this help</td></tr>
+</table></div>
+<script>
+const $ = s => document.querySelector(s);
+
+// id, chip text, keyboard key
+const TAGS = [
+  ["dark",            "dark",       "d"],
+  ["bad_geolocation", "bad geoloc", "g"],
+  ["bad_orientation", "bad orient", "o"],
+  ["cloudy",          "cloudy",     "c"],
+  ["sun_glint",       "sun glint",  "s"],
+];
+
+// gamepad button index -> action. Open ?debug to read your pad's real indices.
+const PAD = {
+  0:  () => label("contrail"),
+  1:  () => label("no_contrail"),
+  3:  () => label("unsure"),
+  2:  () => cycle(),
+  4:  () => undo(),
+  5:  () => toggleTag("sun_glint"),
+  12: () => toggleTag("dark"),
+  13: () => toggleTag("cloudy"),
+  14: () => toggleTag("bad_geolocation"),
+  15: () => toggleTag("bad_orientation"),
+};
+
+const FILTERS = ["none", "contrast(1.5)", "contrast(2.2) brightness(1.1)"];
+const DEBUG = location.search.includes("debug");
+
+let frames = [], sent = new Map(), done = new Set();
+let pos = 0, boost = 0, t0 = 0, active = new Set();
+let rot = localStorage.getItem("labeller_rot") === "1";
+const img = new Image();
+img.onload = draw;
+
+for (const [id, txt, key] of TAGS) {
+  const b = document.createElement("button");
+  b.id = "t_" + id;
+  b.innerHTML = txt + " <small>" + key + "</small>";
+  b.onclick = () => toggleTag(id);
+  $("#tags").append(b);
+}
+// Clicking a button must not leave it focused, or Space/Enter would re-press it.
+for (const b of document.querySelectorAll("button"))
+  b.addEventListener("mousedown", e => e.preventDefault());
+
+// Feedback for every action: a large fading message, plus a flash of the
+// matching on-screen button or chip.
+const LABELS = {
+  contrail:    ["✓ contrail", "#2e7d32", "#c"],
+  no_contrail: ["✗ none",     "#37474f", "#n"],
+  unsure:      ["? unsure",   "#7a5200", "#u"],
+};
+let flashT;
+function flash(text, bg, btn) {
+  const el = $("#flash");
+  el.textContent = text;
+  el.style.background = bg;
+  el.classList.add("on");
+  clearTimeout(flashT);
+  flashT = setTimeout(() => el.classList.remove("on"), 300);
+  if (btn) {
+    btn.classList.add("hit");
+    setTimeout(() => btn.classList.remove("hit"), 200);
+  }
+}
+
+function toggleTag(id) {
+  active.has(id) ? active.delete(id) : active.add(id);
+  paintTags();
+  const txt = TAGS.find(t => t[0] === id)[1];
+  flash((active.has(id) ? "+ " : "− ") + txt, "#b26a00", $("#t_" + id));
+}
+function paintTags() {
+  for (const [id] of TAGS) $("#t_" + id).classList.toggle("on", active.has(id));
+}
+
+async function init() {
+  frames = (await (await fetch("manifest.json")).json()).frames;
+  try {
+    const r = await fetch("labels.csv");
+    if (r.ok) {
+      const txt = await r.text();
+      // no field ever contains a comma, so a naive split is fine
+      for (const l of txt.trim().split("\n").slice(1)) {
+        const col = l.split(",");
+        if (!col[0]) continue;
+        done.add(col[0]);
+        sent.set(col[0], { label: col[4], tags: col[5] || "" });
+      }
+    }
+  } catch (e) {}
+  pos = frames.findIndex(f => !done.has(f.png));
+  if (pos < 0) pos = frames.length;
+  paintRot(); paintTags(); show(); loop();
+  try { await navigator.wakeLock.request("screen"); } catch (e) {}
+}
+
+// Draw the frame on a canvas, fitted to the stage and optionally rotated 90°
+// clockwise (the strips are tall and narrow; landscape screens suit rotation).
+function draw() {
+  const cv = $("#cv"), st = $("#stage");
+  if (!img.naturalWidth || pos >= frames.length) { cv.width = cv.height = 0; return; }
+  const iw = rot ? img.naturalHeight : img.naturalWidth;
+  const ih = rot ? img.naturalWidth : img.naturalHeight;
+  const s = Math.min(st.clientWidth / iw, st.clientHeight / ih);
+  const dpr = devicePixelRatio || 1, k = s * dpr;
+  cv.style.width = iw * s + "px";
+  cv.style.height = ih * s + "px";
+  cv.width = Math.round(iw * k);
+  cv.height = Math.round(ih * k);
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (rot) { ctx.translate(cv.width, 0); ctx.rotate(Math.PI / 2); }
+  ctx.drawImage(img, 0, 0, img.naturalWidth * k, img.naturalHeight * k);
+}
+addEventListener("resize", draw);
+
+function show() {
+  if (pos >= frames.length) {
+    draw();
+    $("#count").textContent = "done — " + frames.length + " labelled";
+    $("#prev").textContent = "";
+    $("#meta").textContent = "labels.csv is in the site folder";
+    return;
+  }
+  const f = frames[pos];
+  img.src = "frames/" + f.png;
+  for (let k = 1; k <= 3; k++)
+    if (frames[pos + k]) new Image().src = "frames/" + frames[pos + k].png;
+  $("#count").textContent = (pos + 1) + " / " + frames.length;
+  // The file name gives away the site, so only show it with ?debug.
+  $("#meta").textContent = DEBUG ? f.file + " #" + f.index : "";
+  const old = sent.get(f.png);
+  $("#prev").textContent = old ? "labelled: " + old.label.replace("_", " ") : "";
+  active = new Set(((old || {}).tags || "").split("|").filter(Boolean));
+  paintTags();
+  t0 = performance.now();
+}
+
+async function label(v) {
+  if (pos >= frames.length) return;
+  const f = frames[pos];
+  const rec = Object.assign({}, f, {
+    label: v,
+    tags: [...active].sort().join("|"),
+    seconds: +((performance.now() - t0) / 1000).toFixed(2),
+    utc: new Date().toISOString()
+  });
+  sent.set(f.png, rec);
+  done.add(f.png);
+  const [txt, bg, btn] = LABELS[v];
+  const tagTxt = rec.tags ? " · " + rec.tags.replaceAll("|", ", ").replaceAll("_", " ") : "";
+  flash(txt + tagTxt, bg, $(btn));
+  $("#last").textContent = "last: " + txt + tagTxt;
+  pos++;
+  show();
+  navigator.vibrate && navigator.vibrate(8);
+  try {
+    const r = await fetch("/label", { method: "POST", body: JSON.stringify(rec) });
+    if (!r.ok) throw 0;
+    $("#warn").textContent = "";
+  } catch (e) {
+    $("#warn").textContent = "SAVE FAILED — stop";
+  }
+}
+
+const undo = () => {
+  if (pos > 0) { pos--; show(); flash("← back", "#1f4e8c", $("#z")); }
+  else flash("at first frame", "#5a1f1f");
+};
+const forward = () => {
+  if (pos < frames.length && done.has(frames[pos].png)) {
+    pos++; show(); flash("→ forward", "#1f4e8c");
+  } else flash("not labelled yet", "#5a1f1f");
+};
+
+function cycle() {
+  boost = (boost + 1) % 3;
+  $("#cv").style.filter = FILTERS[boost];
+  $("#boost").textContent = ["1x", "1.5x", "2.2x"][boost];
+  flash("contrast " + ["1x", "1.5x", "2.2x"][boost], "#333");
+}
+
+function paintRot() { $("#rot").textContent = rot ? "rotated" : ""; }
+function rotate() {
+  rot = !rot;
+  localStorage.setItem("labeller_rot", rot ? "1" : "0");
+  paintRot(); draw();
+  flash(rot ? "rotated" : "upright", "#333");
+}
+
+const help = on => $("#help").classList.toggle("on", on);
+
+$("#c").onclick = () => label("contrail");
+$("#n").onclick = () => label("no_contrail");
+$("#u").onclick = () => label("unsure");
+$("#z").onclick = undo;
+$("#help").onclick = () => help(false);
+
+const KEYS = {
+  "1": () => label("contrail"),
+  "2": () => label("no_contrail"),
+  "3": () => label("unsure"),
+  "x": cycle,
+  "r": rotate,
+  "backspace": undo,
+  "arrowleft": undo,
+  "z": undo,
+  "arrowright": forward,
+  "?": () => help(!$("#help").classList.contains("on")),
+  "h": () => help(!$("#help").classList.contains("on")),
+  "escape": () => help(false),
+};
+for (const [id, , k] of TAGS) KEYS[k] = () => toggleTag(id);
+
+addEventListener("keydown", e => {
+  // Leave Cmd/Ctrl/Alt shortcuts (copy, reload, ...) to the browser, and ignore
+  // auto-repeat so holding a key can't label a run of frames.
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  const fn = KEYS[e.key.toLowerCase()];
+  if (fn) { e.preventDefault(); fn(); }
+});
+
+let prev = [];
+function loop() {
+  const gp = (navigator.getGamepads && navigator.getGamepads()[0]) || null;
+  if (gp) {
+    gp.buttons.forEach((b, i) => {
+      if (b.pressed && !prev[i]) {
+        if (DEBUG) $("#dbg").textContent = "btn " + i;
+        else if (PAD[i]) PAD[i]();
+      }
+      prev[i] = b.pressed;
+    });
+    if (DEBUG) {
+      const ax = gp.axes.map((v, i) => Math.abs(v) > .5 ? i + ":" + v.toFixed(2) : "")
+                        .filter(Boolean).join(" ");
+      if (ax) $("#dbg").textContent = "axis " + ax;
+    }
+  }
+  requestAnimationFrame(loop);
+}
+init();
+</script>

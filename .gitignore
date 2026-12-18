@@ -1,0 +1,44 @@
+__pycache__
+scratch
+output
+
+# --- Large local data inputs (not for git) ---
+/2019-*-flt_wypts-*.pq
+/aircraftDatabase.csv
+/ceilometer_vis_2024-2025.nc
+/contrails_example_labelled.mp4
+
+# --- Generated figures and data products ---
+/fig04_measurement.pdf
+/iagos_distributions.pdf
+/fig_tsubl_heatmap.pdf
+/pres.pdf
+paper/cache/
+paper/extras/
+examples/*.nc
+
+# --- Labelling frames (regenerate with labeller/prep.py) ---
+labeller/frames/
+labeller/site_*/
+labeller/manifest.json
+
+# --- Personal editor settings ---
+.vscode/
+
+# --- No data in git: inputs live in the data directory / Zenodo deposit ---
+*.csv
+*.pq
+*.parquet
+*.nc
+*.npz
+*.pkl
+*.h5
+*.zarr/
+!src/transitrails/model/data/*.nc
+!paper/data/*.csv
+
+# --- Manuscript drafts (kept with the journal submission, not the code) ---
+paper/drafts/
+
+# --- Notebooks kept local ---
+*.ipynb

@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "transitrails"
+abstract: "Code for observing and modelling transient contrails: ground-camera detections and a plume mixing model."
+type: software
+authors:
+  - family-names: Driver
+    given-names: Oliver G. A.
+    affiliation: "Department of Physics, Imperial College London, London, UK"
+    orcid: "https://orcid.org/0000-0003-4444-7376"
+  - family-names: Ponsonby
+    given-names: Joel
+    affiliation: "Department of Civil and Environmental Engineering, Imperial College London, London, UK"
+    orcid: "https://orcid.org/0000-0003-2730-4947"
+  - family-names: Gryspeerdt
+    given-names: Edward
+    affiliation: "Department of Physics, Imperial College London, London, UK"
+    orcid: "https://orcid.org/0000-0002-3815-4756"
+version: "1.0.0"
+license: MIT
+repository-code: "https://github.com/ogad/transitrails"
+keywords:
+  - contrails
+  - aviation
+  - ground-based cameras
+  - ADS-B
+  - plume mixing model
+  - contrail lifetime
