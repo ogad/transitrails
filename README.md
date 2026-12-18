@@ -10,6 +10,11 @@ form behind aircraft and sublimate within about a minute:
 
 <!-- TODO: add both paper citations once available. -->
 
+Archived on Zenodo: [doi:10.5281/zenodo.25394257](https://doi.org/10.5281/zenodo.25394257)
+(all versions; v1.0.0, the version used for the papers, is
+[doi:10.5281/zenodo.25394258](https://doi.org/10.5281/zenodo.25394258)). The data
+are in a separate deposit (see [Data](#data)).
+
 The repository holds:
 
 | Folder | Contents |

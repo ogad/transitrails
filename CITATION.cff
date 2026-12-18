@@ -17,6 +17,11 @@ authors:
     affiliation: "Department of Physics, Imperial College London, London, UK"
     orcid: "https://orcid.org/0000-0002-3815-4756"
 version: "1.0.0"
+doi: "10.5281/zenodo.25394257"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25394258"
+    description: "Version 1.0.0"
 license: MIT
 repository-code: "https://github.com/ogad/transitrails"
 keywords:
